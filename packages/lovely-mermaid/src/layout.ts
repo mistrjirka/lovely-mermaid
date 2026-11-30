@@ -102,6 +102,8 @@ interface RoutePlan {
   edgeStraight: boolean[]
   /** Per node: the forward cluster's entry column, or -1 for the centre. */
   fwdEntryX: number[]
+  /** Terminal-rank back edges that share one bottom return bus. */
+  sharedReturn?: Set<number>
   /** Per edge: render the label left of the arrowhead instead of right. */
   edgeLabelLeft: boolean[]
 }
@@ -633,7 +635,51 @@ function placeTd(
   for (let r = 1; r <= maxRank; r++) {
     rankY[r] = rankY[r - 1] + rankH[r - 1] + Math.max(gapY, busTracks[r - 1] + 1)
   }
-  const canvasH = rankY[maxRank] + rankH[maxRank]
+  // A fan of identical returns from the final rank can safely merge below
+  // the boxes. Never merge different labels, markers or sources with another
+  // exit: the shared line would otherwise imply a connection that is absent.
+  const groups = new Map<number, number[]>()
+  graph.edges.forEach((e, i) => {
+    if (ranks[e.from] !== maxRank || ranks[e.to] >= maxRank - 1) return
+    const group = groups.get(e.to) ?? []
+    group.push(i)
+    groups.set(e.to, group)
+  })
+  const eligible = [...groups.values()].filter((group) => {
+    if (group.length < 2) return false
+    const first = graph.edges[group[0]]
+    return (
+      group.every((i) => {
+        const e = graph.edges[i]
+        return (
+          e.headFrom === 'none' &&
+          e.headTo === 'arrow' &&
+          e.line === first.line &&
+          e.label === first.label &&
+          e.cardFrom === undefined &&
+          e.cardTo === undefined &&
+          graph.edges.filter((other) => other.from === e.from).length === 1
+        )
+      }) &&
+      graph.edges.filter(
+        (e) => e.to === first.to && ranks[e.from] >= ranks[first.to] && e.from !== e.to,
+      ).length === group.length
+    )
+  })
+  // Avoid crossing or merging with a different lane. The bus can only
+  // represent one return target and one set of identical edges.
+  const sharedReturn = new Set(eligible.length === 1 ? eligible[0] : [])
+  if (
+    graph.edges.some(
+      (e, i) =>
+        !sharedReturn.has(i) &&
+        !edgeStraight[i] &&
+        e.from !== e.to &&
+        Math.abs(ranks[e.from] - ranks[e.to]) !== 1,
+    )
+  )
+    sharedReturn.clear()
+  const canvasH = rankY[maxRank] + rankH[maxRank] + (sharedReturn.size ? 2 : 0)
   const bandEnd = Array.from({ length: maxRank + 1 }, (_, r) => rankY[r] + rankH[r])
   const rankStart = rankY
 
@@ -686,7 +732,9 @@ function placeTd(
   }
 
   const edgeLane = new Array<number>(graph.edges.length).fill(0)
-  const lanes = laneSpans(graph, ranks, placed, true).filter((s) => !edgeStraight[s.edge])
+  const lanes = laneSpans(graph, ranks, placed, true).filter(
+    (s) => !edgeStraight[s.edge] && !sharedReturn.has(s.edge),
+  )
   let canvasW = contentW
   let laneBase = 0
   if (lanes.length > 0) {
@@ -694,6 +742,13 @@ function placeTd(
     for (const [idx, slot] of assigned) edgeLane[idx] = slot
     canvasW = contentW + 1 + count
     laneBase = contentW + 1
+  }
+
+  if (sharedReturn.size) {
+    if (laneBase === 0) laneBase = contentW + 1
+    const lane = Math.max(canvasW, laneBase)
+    for (const i of sharedReturn) edgeLane[i] = lane - laneBase
+    canvasW = lane + 1
   }
 
   return {
@@ -709,6 +764,7 @@ function placeTd(
     edgeStraight,
     fwdEntryX,
     edgeLabelLeft,
+    sharedReturn,
   }
 }
 
@@ -994,7 +1050,15 @@ export function layoutCanvas(graph: Graph, extras: NodeExtra[]): CanvasResult {
           straight: plan.edgeStraight[i],
           labelLeft: plan.edgeLabelLeft[i],
         })
-      } else routeBack(canvas, from, to, edge, lane)
+      } else
+        routeBack(
+          canvas,
+          from,
+          to,
+          edge,
+          lane,
+          plan.sharedReturn?.has(i) ? plan.bandEnd[from.rank] + 1 : undefined,
+        )
     } else if (adjacent) {
       routeForwardLr(canvas, from, to, edge, bus)
     } else if (to.rank > from.rank && plan.edgeStraight[i]) {
@@ -1476,12 +1540,25 @@ function routeSkip(
  * through the target's right side — side entry keeps returns recognisable
  * at a glance.
  */
-function routeBack(canvas: Canvas, from: Placed, to: Placed, edge: Edge, laneX: number): void {
-  const sx = from.x + from.w - 1
-  const sy = from.cy
+function routeBack(
+  canvas: Canvas,
+  from: Placed,
+  to: Placed,
+  edge: Edge,
+  laneX: number,
+  returnBus?: number,
+): void {
+  const sx = returnBus === undefined ? from.x + from.w - 1 : from.cx
+  const sy = returnBus ?? from.cy
   const backText = edgeText(edge)
 
-  canvas.junction(sx, sy, R)
+  if (returnBus === undefined) {
+    canvas.junction(sx, sy, R)
+  } else {
+    const bottom = from.y + from.h - 1
+    canvas.junction(sx, bottom, D)
+    canvas.segV(sx, bottom, returnBus)
+  }
   canvas.segH(sy, sx, laneX)
   if (edge.headFrom !== 'none') canvas.set(sx, sy, headGlyph(edge.headFrom, '◄'), 'edge')
 

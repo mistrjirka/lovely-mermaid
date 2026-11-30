@@ -198,3 +198,31 @@ flowchart TD
             │ Verified result │
             └─────────────────┘
 ```
+
+Identical multi-rank returns from the final row share a bus below their
+boxes, rather than running through the sides of neighboring nodes.
+
+```mermaid
+flowchart TD
+  M[Model] --> O{Output}
+  O --> A[Topic] & B[Skill] & C[Widget] & D[Respond]
+  A & B & C & D -->|result| M
+```
+
+```text
+                   ┌───────┐                      result
+                   │ Model │◄────────────────────────────┐
+                   └───┬───┘                             │
+                       │                                 │
+                       ▼                                 │
+                  ╔════════╗                             │
+                  ║ Output ║                             │
+                  ╚════╤═══╝                             │
+     ┌───────────┬─────┴─────┬─────────────┐             │
+     ▼           ▼           ▼             ▼             │
+ ┌───────┐   ┌───────┐  ┌────────┐    ┌─────────┐        │
+ │ Topic │   │ Skill │  │ Widget │    │ Respond │        │
+ └───┬───┘   └───┬───┘  └────┬───┘    └────┬────┘        │
+     │           │           │             │             │
+     └───────────┴───────────┴─────────────┴─────────────┘
+```

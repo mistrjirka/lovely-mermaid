@@ -214,8 +214,10 @@ the box top, an aligned forward arrival pinned to centre so chains stay
 straight; a label that does not fit before the next entry renders left of
 its arrowhead. LR/RL skips run straight through when the target's row is
 clear of intermediate boxes (right-side fan split, merged arrival), else
-the bottom lane; same-row skips always lane. Back edges exit and enter
-through the *sides*, which keeps returns recognisable. An *adjacent-rank*
+the bottom lane; same-row skips always lane. Back edges normally exit and enter
+through the *sides*, which keeps returns recognisable. Identical back edges
+from final-rank nodes with no other exits may share a bottom bus and one
+return lane, keeping the route out of sibling boxes. An *adjacent-rank*
 back edge
 returns locally through its band instead (TD/BT only — LR boxes are three
 rows tall, no room to attach off the centre row), attached right of centre

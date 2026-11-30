@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parseGraph } from '../src/diagrams/flowchart.ts'
+import { render } from '../src/index.ts'
 import { computeRanks, countCrossings, orderRanks } from '../src/layout.ts'
 
 function orderedRanks(src: string) {
@@ -47,4 +48,18 @@ test('a three-layer weave untangles', () => {
     'graph TD\n X[x]\n Y[y]\n A --> Y\n B --> X\n X --> Q\n Y --> P\n P[p]\n Q[q]',
   )
   expect(crossings()).toBe(0)
+})
+
+test('identical terminal back edges share a return bus, unlike distinct returns', () => {
+  const prefix = 'flowchart TD\nM[Model] --> O{Output}\nO --> A[Topic] & B[Skill]\n'
+  const shared = render(`${prefix}A & B -->|result| M`)
+  const distinct = render(`${prefix}A -->|first| M\nB -->|second| M`)
+  const withAnotherExit = render(`${prefix}A & B -->|result| M\nA --> C[Continue]`)
+  const mirrored = render(`${prefix}A & B -->|result| M`.replace(' TD', ' BT'))
+  if (!shared || !distinct || !withAnotherExit || !mirrored) throw new Error('render returned null')
+  expect(shared.plain.at(-1)).toMatch(/└─+┴─+┘$/)
+  expect(distinct.plain.at(-1)).not.toMatch(/└─+┴─+┘$/)
+  expect(shared.plain.join('\n').match(/result/g)?.length).toBe(1)
+  expect(withAnotherExit.plain.at(-1)).not.toMatch(/└─+┴─+┘$/)
+  expect(mirrored.plain[0]).toMatch(/┌─+┬─+┐$/)
 })
