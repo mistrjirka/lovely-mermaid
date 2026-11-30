@@ -71,6 +71,7 @@ export function parseGraph(src: string): Graph | null {
         continue
       }
       case 'end':
+        if (st !== 'end') break
         stack.pop()
         graph.curGroup = stack.at(-1) ?? null
         continue

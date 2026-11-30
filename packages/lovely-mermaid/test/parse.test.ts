@@ -25,6 +25,24 @@ test('a groupless flowchart records no subgraphs', () => {
   expect(graphOf('graph TD\n A --> B').groups.length).toBe(0)
 })
 
+test('uppercase end node ids are not subgraph terminators', () => {
+  for (const id of ['END', 'End', 'eNd']) {
+    const g = graphOf(`flowchart TD
+ subgraph group
+ A --> ${id}
+ ${id} --> B
+ end
+ B --> C`)
+    expect(g.edges.map((e) => [g.nodes[e.from].label, g.nodes[e.to].label])).toEqual([
+      ['A', id],
+      [id, 'B'],
+      ['B', 'C'],
+    ])
+    expect(g.nodeGroup).toEqual([0, 0, 0, null])
+    expect(g.warnings).toEqual([])
+  }
+})
+
 // ------------------------------------------------------------------ state
 
 test('entities decode at every direct-push sink', () => {
